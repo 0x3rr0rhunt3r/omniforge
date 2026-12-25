@@ -1,0 +1,21 @@
+# Build context hygiene. Keeps images small and avoids leaking local secrets.
+.git
+.github
+docs
+**/node_modules
+**/.next
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+var
+storage
+logs
+*.log
+.env
+.env.*
+!.env.example
+fixtures
+PLAN.md

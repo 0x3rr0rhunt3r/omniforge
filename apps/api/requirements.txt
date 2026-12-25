@@ -1,0 +1,14 @@
+# Runtime dependencies for the OmniForge API (Phase 3).
+# Ranges keep patch updates flowing; lock a resolved set before deployment.
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32,<1.0
+pydantic>=2.9,<3.0
+pydantic-settings>=2.6,<3.0
+sqlalchemy[asyncio]>=2.0.36,<2.1
+asyncpg>=0.30,<1.0
+alembic>=1.14,<2.0
+PyYAML>=6.0,<7.0
+pillow>=13.0.0,<14.0
+pillow-heif>=1.3.0,<2.0
+python-multipart>=0.0.12,<1.0
+arq>=0.26,<1.0

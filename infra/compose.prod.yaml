@@ -1,0 +1,99 @@
+# OmniForge — public website production overlay.
+#
+# Run together with the base compose file:
+#   cp .env.prod.example .env
+#   # edit .env with your domain and strong secrets
+#   docker compose -f infra/compose.yaml -f infra/compose.prod.yaml up -d --build
+#   docker compose -f infra/compose.yaml -f infra/compose.prod.yaml exec api alembic upgrade head
+#
+# What this overlay hardens for the public internet:
+# - Caddy terminates automatic HTTPS on ports 80/443 and proxies both web and
+#   /api/* under one origin (required for reliable cookies on mobile Safari).
+# - Database, Valkey, API and web ports are kept internal to the Docker network.
+# - Production flags lock down cookies (Secure), disable /docs and /dev, enable
+#   trusted-proxy per-IP rate limiting, and enforce container memory/CPU/PID caps.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      OMNIFORGE_DOMAIN: ${OMNIFORGE_DOMAIN:?Set OMNIFORGE_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - api
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    networks:
+      - backend
+
+  postgres:
+    ports: !reset []
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+
+  valkey:
+    ports: !reset []
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 64
+
+  api:
+    ports: !reset []
+    environment:
+      OMNIFORGE_ENVIRONMENT: prod
+      OMNIFORGE_COOKIE_SECURE: "true"
+      OMNIFORGE_EXPOSE_DOCS: "false"
+      OMNIFORGE_CORS_ORIGINS: https://${OMNIFORGE_DOMAIN:?Set OMNIFORGE_DOMAIN in .env}
+      OMNIFORGE_TRUSTED_PROXIES: ${OMNIFORGE_TRUSTED_PROXIES:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      OMNIFORGE_RATE_LIMIT_ENABLED: "true"
+      OMNIFORGE_RATE_LIMIT_BACKEND: ${OMNIFORGE_RATE_LIMIT_BACKEND:-redis}
+      OMNIFORGE_IP_UPLOADS_PER_HOUR: ${OMNIFORGE_IP_UPLOADS_PER_HOUR:-60}
+      OMNIFORGE_IP_JOBS_PER_HOUR: ${OMNIFORGE_IP_JOBS_PER_HOUR:-120}
+      OMNIFORGE_WORK_FILE_TTL_SECONDS: ${OMNIFORGE_WORK_FILE_TTL_SECONDS:-3600}
+      OMNIFORGE_IP_HASH_SALT: ${OMNIFORGE_IP_HASH_SALT:-}
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 256
+
+  worker:
+    environment:
+      OMNIFORGE_ENVIRONMENT: prod
+      OMNIFORGE_WORKER_CONCURRENCY: ${OMNIFORGE_WORKER_CONCURRENCY:-2}
+      OMNIFORGE_WORK_FILE_TTL_SECONDS: ${OMNIFORGE_WORK_FILE_TTL_SECONDS:-3600}
+    # Cap converter RAM/CPU/PIDs so a crafted 100 MP image or 2 GB video cannot
+    # exhaust the host or fork-bomb the server.
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 128
+
+  web:
+    ports: !reset []
+    build:
+      args:
+        # Empty string = same-origin /api/v1/* calls through Caddy.
+        NEXT_PUBLIC_API_BASE_URL: ""
+        NEXT_PUBLIC_OMNIFORGE_DEV_DASHBOARD: "0"
+    environment:
+      API_BASE_URL: http://api:8000
+      NODE_ENV: production
+      NEXT_PUBLIC_OMNIFORGE_DEV_DASHBOARD: "0"
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+
+volumes:
+  caddy-data:
+  caddy-config:

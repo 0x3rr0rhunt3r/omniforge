@@ -1,0 +1,44 @@
+# OmniForge public web reverse proxy (automatic HTTPS via Let's Encrypt).
+#
+# Serves the Next.js frontend and the FastAPI API under ONE public origin so
+# anonymous session and CSRF cookies are strictly same-origin on every browser,
+# including iOS Safari and mobile Chrome.
+
+{$OMNIFORGE_DOMAIN:localhost} {
+	encode zstd gzip
+
+	# Defense-in-depth: never expose internal docs, dev status, or detailed
+	# dependency readiness on the public internet.
+	@blocked path /docs /docs/* /openapi.json /redoc /dev /dev/* /health/ready
+	respond @blocked 404
+
+	# Chunked uploads send <= 8 MiB per part; cap request bodies generously at
+	# 16 MiB so a single request cannot exhaust proxy buffers.
+	request_body {
+		max_size 16MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Same-origin API routing (preserves real client IP in X-Forwarded-For for
+	# FastAPI's trusted-proxy IP rate limiter).
+	handle /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /health/live {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

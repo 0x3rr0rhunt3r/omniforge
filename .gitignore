@@ -1,0 +1,57 @@
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# ---- Node / Next.js ----
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+.turbo/
+
+# ---- Runtime data, uploads, storage & logs (never commit) ----
+var/
+storage/
+uploads/
+pgdata/
+logs/
+*.log
+*.tmp
+*.sqlite
+*.sqlite3
+*.db
+
+# ---- Secrets & environment files ----
+# Ignore all .env variants (.env, .env.local, .env.prod, etc.) except templates.
+.env
+.env.*
+!.env.example
+!.env.prod.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ---- Test & build reports ----
+coverage/
+playwright-report/
+test-results/

@@ -1,0 +1,40 @@
+# Development overrides.
+#
+#   docker compose -f infra/compose.yaml -f infra/compose.override.dev.yaml up --build
+#
+# The API and worker bind-mount the source; the API enables reload. The worker
+# must be restarted to pick up code changes (arq's watch mode needs an extra
+# dependency). The web app runs on the host in development (`npm run dev`)
+# because the production image ships without dev dependencies.
+# See docs/deployment.md.
+
+services:
+  api:
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+        "--reload-dir",
+        "/app",
+      ]
+    environment:
+      OMNIFORGE_LOG_FORMAT: console
+      OMNIFORGE_LOG_LEVEL: DEBUG
+    volumes:
+      - ../apps/api:/app
+      - storage-data:/data/storage
+    read_only: false
+
+  worker:
+    environment:
+      OMNIFORGE_LOG_FORMAT: console
+      OMNIFORGE_LOG_LEVEL: DEBUG
+    volumes:
+      - ../apps/api:/app
+      - storage-data:/data/storage
+    read_only: false

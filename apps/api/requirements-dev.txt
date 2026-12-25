@@ -1,0 +1,10 @@
+-r requirements.txt
+pytest>=9.0.3,<10.0
+pytest-asyncio>=1.0,<2.0
+httpx>=0.27,<1.0
+ruff>=0.8,<1.0
+mypy>=1.13,<2.0
+types-PyYAML>=6.0
+# Test-only, and skipped when unavailable: ships a real PostgreSQL binary so
+# integration tests exercise the actual migrations and SQL without Docker.
+pgserver>=0.1.4,<0.2

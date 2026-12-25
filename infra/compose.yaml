@@ -1,0 +1,160 @@
+# OmniForge — local/production compose stack.
+#
+#   cp .env.example .env
+#   docker compose -f infra/compose.yaml up --build
+#
+# Phase 3 services: PostgreSQL, Valkey, API, worker and web. Images, audio and
+# video converters are present; documents, archives and the downloader are
+# deliberately absent until the phases that add them. This file has not been
+# executed on the current workstation (no Docker); CI only validates its syntax.
+
+name: omniforge
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-omniforge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omniforge_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-omniforge}
+    ports:
+      # Bound to loopback: the database is never reachable from the network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-omniforge} -d ${POSTGRES_DB:-omniforge}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    # No persistence: the queue is rebuilt from the database on restart.
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb"]
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: unless-stopped
+    environment:
+      OMNIFORGE_ENVIRONMENT: ${OMNIFORGE_ENVIRONMENT:-dev}
+      OMNIFORGE_LOG_LEVEL: ${OMNIFORGE_LOG_LEVEL:-INFO}
+      OMNIFORGE_LOG_FORMAT: json
+      OMNIFORGE_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-omniforge}:${POSTGRES_PASSWORD:-omniforge_dev_only}@postgres:5432/${POSTGRES_DB:-omniforge}
+      OMNIFORGE_REDIS_URL: redis://valkey:6379/0
+      OMNIFORGE_STORAGE_ROOT: /data/storage
+      OMNIFORGE_CORS_ORIGINS: http://localhost:${WEB_PORT:-3000}
+      OMNIFORGE_DOWNLOADER_ENABLED: "false"
+      OMNIFORGE_FFMPEG_PATH: /usr/bin/ffmpeg
+      OMNIFORGE_FFPROBE_PATH: /usr/bin/ffprobe
+      OMNIFORGE_FFMPEG_H264_ENCODER: ${OMNIFORGE_FFMPEG_H264_ENCODER:-libx264}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - storage-data:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - backend
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: unless-stopped
+    command: ["arq", "app.worker.main.WorkerSettings"]
+    environment:
+      OMNIFORGE_ENVIRONMENT: ${OMNIFORGE_ENVIRONMENT:-dev}
+      OMNIFORGE_LOG_LEVEL: ${OMNIFORGE_LOG_LEVEL:-INFO}
+      OMNIFORGE_LOG_FORMAT: json
+      OMNIFORGE_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-omniforge}:${POSTGRES_PASSWORD:-omniforge_dev_only}@postgres:5432/${POSTGRES_DB:-omniforge}
+      OMNIFORGE_REDIS_URL: redis://valkey:6379/0
+      OMNIFORGE_STORAGE_ROOT: /data/storage
+      OMNIFORGE_WORKER_CONCURRENCY: ${OMNIFORGE_WORKER_CONCURRENCY:-2}
+      OMNIFORGE_FFMPEG_PATH: /usr/bin/ffmpeg
+      OMNIFORGE_FFPROBE_PATH: /usr/bin/ffprobe
+      OMNIFORGE_FFMPEG_H264_ENCODER: ${OMNIFORGE_FFMPEG_H264_ENCODER:-libx264}
+    # The api image's HTTP healthcheck does not apply to a worker.
+    healthcheck:
+      disable: true
+    volumes:
+      - storage-data:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - backend
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        # NEXT_PUBLIC_* is inlined into the client bundle at build time.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    restart: unless-stopped
+    environment:
+      # Server-side calls stay on the compose network.
+      API_BASE_URL: http://api:8000
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - backend
+
+volumes:
+  postgres-data:
+  storage-data:
+
+networks:
+  backend:
+    driver: bridge

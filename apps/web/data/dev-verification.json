@@ -1,0 +1,151 @@
+{
+  "recorded_at": "2026-10-22T22:55:00+06:00",
+  "scope": "Phase 3 final checks: image/audio/video pipelines, real FFmpeg conversions, production gating and security tooling",
+  "note": "Recorded command results from this task. The /dev refresh button reloads this snapshot and live readiness; it does not execute tests. Re-run the listed commands and update this file after edits. Browser audio/video jobs used a direct execute_job call with an offline-queue stub because no Valkey broker is installed; that is a real conversion but not an arq/broker flow.",
+  "checks": [
+    {
+      "id": "backend-pytest",
+      "label": "Backend tests (unit + PostgreSQL integration)",
+      "status": "passed",
+      "command": "cd apps/api; .\\.venv\\Scripts\\python.exe -m pytest -o addopts=\"\" -q",
+      "result": "239 passed, 1 benign Starlette/httpx deprecation warning (114.65s) on real PostgreSQL via pgserver, with Pillow 13.0.0",
+      "ran_at": "2026-10-22T22:51:53+06:00"
+    },
+    {
+      "id": "backend-ruff",
+      "label": "Ruff lint and format",
+      "status": "passed",
+      "command": ".\\venv\\Scripts\\python.exe -m ruff check . && .\\venv\\Scripts\\python.exe -m ruff format --check .",
+      "result": "All checks passed; 73 files already formatted",
+      "ran_at": "2026-10-22T22:41:22+06:00"
+    },
+    {
+      "id": "backend-mypy",
+      "label": "Backend type check",
+      "status": "passed",
+      "command": ".\\venv\\Scripts\\python.exe -m mypy",
+      "result": "Success: no issues found in 52 source files",
+      "ran_at": "2026-10-22T22:41:22+06:00"
+    },
+    {
+      "id": "migrations",
+      "label": "Alembic migration cycle",
+      "status": "passed",
+      "command": "alembic current; alembic upgrade head",
+      "result": "0002_uploads (head); upgrade is a no-op, rc 0, on real PostgreSQL",
+      "ran_at": "2026-10-22T22:48:00+06:00"
+    },
+    {
+      "id": "web-tests",
+      "label": "Frontend unit tests",
+      "status": "passed",
+      "command": "cd apps/web; npm run test -- --run",
+      "result": "3 files, 18 tests passed",
+      "ran_at": "2026-10-22T22:42:57+06:00"
+    },
+    {
+      "id": "web-lint",
+      "label": "Frontend lint",
+      "status": "passed",
+      "command": "npm run lint",
+      "result": "eslint . exited 0",
+      "ran_at": "2026-10-22T22:42:53+06:00"
+    },
+    {
+      "id": "web-typecheck",
+      "label": "Frontend type check",
+      "status": "passed",
+      "command": "npm run typecheck",
+      "result": "tsc --noEmit exited 0",
+      "ran_at": "2026-10-22T22:42:53+06:00"
+    },
+    {
+      "id": "web-build",
+      "label": "Frontend production build",
+      "status": "passed",
+      "command": "npm run build",
+      "result": "Next.js 16.4.2 build exited 0; / and /dev dynamic; /convert/image, /convert/audio and /convert/video rendered",
+      "ran_at": "2026-10-22T22:43:23+06:00"
+    },
+    {
+      "id": "prod-gate",
+      "label": "Production dashboard gate",
+      "status": "passed",
+      "command": "next start --hostname 127.0.0.1 --port 3001, then GET /dev and the three converter routes",
+      "result": "/ HTTP 200, /convert/image HTTP 200, /convert/audio HTTP 200, /convert/video HTTP 200, /dev HTTP 404 with NODE_ENV=production and no dashboard flag; server stopped afterwards",
+      "ran_at": "2026-10-22T22:43:50+06:00"
+    },
+    {
+      "id": "shell-guard",
+      "label": "No-shell guard",
+      "status": "passed",
+      "command": "python scripts/check_no_shell.py --root .",
+      "result": "shell-guard: clean",
+      "ran_at": "2026-10-22T22:41:22+06:00"
+    },
+    {
+      "id": "pip-audit",
+      "label": "Python dependency audit",
+      "status": "passed",
+      "command": "pip_audit -r requirements.txt; pip_audit -r requirements-dev.txt",
+      "result": "No known vulnerabilities found in either file after moving the runtime floor to Pillow 13.0.0; the previous Pillow 12.3.0 audit reported 34 advisories",
+      "ran_at": "2026-10-22T22:49:00+06:00"
+    },
+    {
+      "id": "npm-audit-runtime",
+      "label": "Runtime npm audit",
+      "status": "passed",
+      "command": "npm audit --omit=dev",
+      "result": "0 vulnerabilities",
+      "ran_at": "2026-10-22T22:44:00+06:00"
+    },
+    {
+      "id": "npm-audit-full",
+      "label": "Full npm audit (development tooling)",
+      "status": "warning",
+      "command": "npm audit",
+      "result": "5 high advisories in the ESLint chain (braces via micromatch/fast-glob); npm proposes a breaking downgrade to eslint-config-next 14.2.35; runtime audit is clean",
+      "ran_at": "2026-10-22T22:44:00+06:00"
+    },
+    {
+      "id": "ffmpeg-matrix",
+      "label": "Real FFmpeg conversion matrix",
+      "status": "passed",
+      "command": "manual FFmpeg 8.0.1 matrix with generated WAV/FLAC/AIFF and MP4/MOV/MKV/WebM/AVI fixtures",
+      "result": "WAV/FLAC/AIFF and MP3/M4A/OGG/Opus paths converted and probed; MP4/MOV/MKV/WebM/AVI remux/transcode paths converted; H.264 used libopenh264. The build has no lavfi, libx264, libx265 or libvorbis",
+      "ran_at": "2026-10-22T22:30:00+06:00"
+    },
+    {
+      "id": "browser-check",
+      "label": "Manual browser audio/video upload, job and download flow",
+      "status": "passed",
+      "command": "browser tools against http://localhost:3000 with the real API, PostgreSQL, storage and FFmpeg",
+      "result": "Audio: tone.wav (88,244 B) uploaded and planned to FLAC; job 20779256-dffe-4269-b239-5752f50494ed reached Queued (POST /jobs 202), then the same execute_job function was run directly with an offline-queue stub; the UI showed Done and downloaded tone.flac (21,244 B). ffprobe reported FLAC 44.1 kHz mono 16-bit; source/output PCM SHA-256 both 224648c3... Video: source.mp4 (14,588 B) planned to MKV stream copy; job 27ada07b-7a45-4221-b660-75587f4cffcc reached Queued, then direct execute_job completed it; the UI showed Done and downloaded source.mkv (13,897 B). ffprobe reported Matroska, H.264 320x240 + AAC; video packet MD5 both a64d11b7... and audio packet MD5 both 2ba78919... No arq enqueue/dequeue was exercised. A 127.0.0.1 load produced Next dev cross-origin font/HMR noise; localhost was used for the recorded flow.",
+      "ran_at": "2026-10-22T22:39:00+06:00"
+    },
+    {
+      "id": "browser-automation",
+      "label": "Automated browser E2E suite",
+      "status": "not-run",
+      "command": "Playwright or equivalent",
+      "result": "Not installed; this task used the available browser tools for manual checks only",
+      "ran_at": null
+    },
+    {
+      "id": "valkey-arq",
+      "label": "Real Valkey/arq enqueue, worker, retries and cron",
+      "status": "blocked",
+      "command": "No broker available",
+      "result": "Not run; no Valkey/Redis-compatible binary, service or container runtime is installed. Readiness is degraded only for the broker, and jobs stay queued with an honest warning. Browser jobs were completed by direct execute_job, not by arq. The steps to close this gap are in docs/valkey-verification.md.",
+      "ran_at": null
+    },
+    {
+      "id": "docker-ci",
+      "label": "Docker Compose and CI execution",
+      "status": "not-run",
+      "command": "docker compose ...; GitHub Actions",
+      "result": "Docker/Compose and Git are absent on this workstation; compose and workflow files remain syntax-reviewed only",
+      "ran_at": null
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF"]
+ignore = ["S101"] # asserts are used in tests
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106"]
+# FastAPI's dependency-injection idiom is Depends() in a default argument.
+"app/api/**" = ["B008"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+pythonpath = [".", "../.."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q"
+markers = [
+  "integration: needs the optional pgserver wheel (real PostgreSQL), not run by default in CI without it",
+]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["app"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_configs = true
+warn_redundant_casts = true
+no_implicit_optional = true
+strict_equality = true
+ignore_missing_imports = false
+plugins = []
+
+[[tool.mypy.overrides]]
+module = ["pillow_heif"]
+ignore_missing_imports = true

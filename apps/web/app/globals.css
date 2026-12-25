@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Light is the default; .dark is applied by next-themes. */
+:root {
+  --background: oklch(0.985 0.002 255);
+  --foreground: oklch(0.235 0.018 258);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.958 0.006 255);
+  --muted-foreground: oklch(0.505 0.018 258);
+  --border: oklch(0.902 0.008 258);
+  --primary: oklch(0.545 0.16 258);
+  --primary-foreground: oklch(0.99 0 0);
+  --accent: oklch(0.947 0.022 258);
+  --accent-foreground: oklch(0.32 0.06 258);
+  --success: oklch(0.56 0.133 156);
+  --warning: oklch(0.68 0.145 72);
+  --danger: oklch(0.565 0.2 27);
+  --ring: oklch(0.6 0.14 258);
+  --radius: 0.85rem;
+}
+
+.dark {
+  --background: oklch(0.185 0.014 258);
+  --foreground: oklch(0.955 0.004 258);
+  --card: oklch(0.225 0.016 258);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.268 0.016 258);
+  --muted-foreground: oklch(0.715 0.014 258);
+  --border: oklch(0.318 0.016 258);
+  --primary: oklch(0.685 0.145 258);
+  --primary-foreground: oklch(0.17 0.02 258);
+  --accent: oklch(0.3 0.03 258);
+  --accent-foreground: oklch(0.93 0.01 258);
+  --success: oklch(0.71 0.14 156);
+  --warning: oklch(0.79 0.14 72);
+  --danger: oklch(0.68 0.18 27);
+  --ring: oklch(0.7 0.13 258);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-ring: var(--ring);
+  --radius-card: var(--radius);
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  select,
+  input[type="checkbox"] {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

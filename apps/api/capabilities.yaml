@@ -1,0 +1,456 @@
+﻿# =============================================================================
+# OmniForge capability document â€” the single source of truth.
+#
+# The API validates against this file, workers build argv from it, and the UI
+# renders its selectors from it. Adding a format must not require touching
+# application code.
+#
+# losslessness classes
+#   lossless           -> sample/bit-exact relative to the input
+#   copy               -> stream copy / remux (lossless, no re-encode)
+#   no_additional_loss -> decoded and re-wrapped, no NEW lossy step imposed
+#   lossy              -> a new lossy encode happened
+#   destructive        -> lossy AND resolution/fps/channels/alpha/colour reduced
+#   unsupported        -> not offered
+# =============================================================================
+
+version: "1.0.0"
+name: OmniForge
+description: >-
+  Universal media and file toolkit. Phase 3 adds FFmpeg-backed audio and video
+  conversion alongside the validated image pipeline; other categories stay
+  declared but disabled until their phases land.
+
+supported_phase: 3
+
+# ---------------------------------------------------------------------------
+# Presets
+# ---------------------------------------------------------------------------
+presets:
+  - id: original
+    label: Original
+    description: Only offered when a lossless path exists. Never resizes or re-encodes unnecessarily.
+    lossless_only: true
+    params:
+      image: { recompress_lossless: true }
+      video: { mode: copy }
+      audio: { mode: copy }
+
+  - id: lossless
+    label: Lossless
+    description: Bit/sample-exact output in a lossless codec. Expect much larger files.
+    lossless_only: true
+    params:
+      image: { png_compression_level: 9, webp_lossless: true, tiff_compression: tiff_deflate }
+      video: { codec: ffv1, audio_codec: flac, container: mkv }
+      audio: { codec: flac, compression_level: 8 }
+
+  - id: high
+    label: High
+    description: Visually indistinguishable for most content. Larger output.
+    lossless_only: false
+    params:
+      image: { jpeg_quality: 92, jpeg_subsampling: "4:4:4", webp_quality: 90, webp_method: 6, avif_quality: 63, avif_speed: 4 }
+      video: { x264_crf: 18, x264_preset: slow, x265_crf: 20, av1_crf: 24, audio_bitrate_kbps: 192 }
+      audio: { mp3_bitrate_kbps: 256, aac_bitrate_kbps: 192, opus_bitrate_kbps: 128 }
+
+  - id: balanced
+    label: Balanced
+    description: Default. Good quality at a meaningful size reduction.
+    lossless_only: false
+    params:
+      image: { jpeg_quality: 82, jpeg_subsampling: "4:2:0", webp_quality: 80, webp_method: 6, avif_quality: 50, avif_speed: 6 }
+      video: { x264_crf: 23, x264_preset: medium, x265_crf: 25, av1_crf: 30, audio_bitrate_kbps: 128 }
+      audio: { mp3_bitrate_kbps: 192, aac_bitrate_kbps: 128, opus_bitrate_kbps: 96 }
+
+  - id: small
+    label: Small
+    description: Prioritises size. Does not downscale unless explicitly requested.
+    lossless_only: false
+    params:
+      image: { jpeg_quality: 70, jpeg_subsampling: "4:2:0", webp_quality: 65, webp_method: 6, avif_quality: 38, avif_speed: 8 }
+      video: { x264_crf: 28, x264_preset: veryfast, x265_crf: 30, av1_crf: 36, audio_bitrate_kbps: 96 }
+      audio: { mp3_bitrate_kbps: 128, aac_bitrate_kbps: 96, opus_bitrate_kbps: 64 }
+
+# ---------------------------------------------------------------------------
+# Categories and formats
+# `decode_only: true`  -> can be read but never used as a target
+# `available: false`   -> listed for honesty, disabled in the UI
+# ---------------------------------------------------------------------------
+categories:
+  - id: image
+    label: Images
+    default_losslessness: lossy
+    formats:
+      - id: jpeg
+        label: JPEG
+        kind: raster
+        extensions: [".jpg", ".jpeg", ".jpe"]
+        mimes: ["image/jpeg"]
+        alpha: false
+        animation: false
+        tool: pillow
+        notes: Lossy source. Re-encoding always loses again.
+      - id: png
+        label: PNG
+        kind: raster
+        extensions: [".png"]
+        mimes: ["image/png"]
+        alpha: true
+        animation: false
+        tool: pillow
+        notes: Lossless container. APNG animation is not supported in v1.
+      - id: webp
+        label: WebP
+        kind: raster
+        extensions: [".webp"]
+        mimes: ["image/webp"]
+        alpha: true
+        animation: false
+        tool: pillow
+        notes: This build encodes the first frame only; animation is not preserved yet.
+      - id: avif
+        label: AVIF
+        kind: raster
+        extensions: [".avif"]
+        mimes: ["image/avif"]
+        alpha: true
+        animation: false
+        tool: pillow
+        notes: CPU-heavy encode; concurrency is capped by the worker.
+      - id: heic
+        label: HEIC
+        kind: raster
+        extensions: [".heic", ".heif"]
+        mimes: ["image/heic", "image/heif"]
+        alpha: false
+        animation: false
+        decode_only: true
+        tool: pillow
+        notes: Decode-only. HEVC encoding has unsettled patent licensing and is disabled.
+      - id: tiff
+        label: TIFF
+        kind: raster
+        extensions: [".tif", ".tiff"]
+        mimes: ["image/tiff"]
+        alpha: true
+        animation: false
+        tool: pillow
+        notes: Multi-page TIFF keeps its first page only (reported in the plan).
+      - id: gif
+        label: GIF
+        kind: raster
+        extensions: [".gif"]
+        mimes: ["image/gif"]
+        alpha: true
+        animation: false
+        tool: pillow
+        notes: 256-colour palette and 1-bit alpha. This build encodes the first frame only.
+      - id: bmp
+        label: BMP
+        kind: raster
+        extensions: [".bmp"]
+        mimes: ["image/bmp"]
+        alpha: false
+        animation: false
+        tool: pillow
+        notes: Pillow writes 24-bit BMP, so transparency is flattened (reported in the plan).
+      - id: ico
+        label: ICO
+        kind: raster
+        extensions: [".ico"]
+        mimes: ["image/x-icon", "image/vnd.microsoft.icon"]
+        alpha: true
+        animation: false
+        tool: pillow
+        notes: Target size is capped at 256x256; larger sources are downscaled.
+      - id: svg
+        label: SVG
+        kind: vector
+        extensions: [".svg"]
+        mimes: ["image/svg+xml"]
+        alpha: true
+        animation: false
+        tool: resvg
+        available: false
+        notes: Not bundled in this build. Untrusted vector input will be rendered with no network access and capped dimensions when resvg is integrated.
+
+  - id: video
+    label: Video
+    default_losslessness: lossy
+    formats:
+      - id: mp4
+        label: MP4
+        kind: video
+        extensions: [".mp4", ".m4v"]
+        mimes: ["video/mp4"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Primary target. H.264/H.265/AV1 accepted; H.264 is the widest-compatibility choice.
+      - id: mov
+        label: MOV
+        kind: video
+        extensions: [".mov", ".qt"]
+        mimes: ["video/quicktime"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+      - id: mkv
+        label: MKV
+        kind: video
+        extensions: [".mkv"]
+        mimes: ["video/x-matroska"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Best container for multiple audio/subtitle tracks and lossless remuxes.
+      - id: webm
+        label: WebM
+        kind: video
+        extensions: [".webm"]
+        mimes: ["video/webm"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: VP8/VP9/AV1 + Vorbis/Opus only. Video must be re-encoded.
+      - id: avi
+        label: AVI
+        kind: video
+        extensions: [".avi"]
+        mimes: ["video/x-msvideo"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Legacy. H.264-in-AVI is poorly supported by players; MPEG-4 Part 2 is safer.
+      - id: wmv
+        label: WMV
+        kind: video
+        extensions: [".wmv"]
+        mimes: ["video/x-ms-wmv"]
+        alpha: false
+        animation: false
+        available: false
+        tool: ffmpeg
+        notes: Planned for the post-MVP batch.
+      - id: flv
+        label: FLV
+        kind: video
+        extensions: [".flv"]
+        mimes: ["video/x-flv"]
+        alpha: false
+        animation: false
+        available: false
+        tool: ffmpeg
+        notes: Planned for the post-MVP batch.
+      - id: mpeg
+        label: MPEG
+        kind: video
+        extensions: [".mpg", ".mpeg"]
+        mimes: ["video/mpeg"]
+        alpha: false
+        animation: false
+        available: false
+        tool: ffmpeg
+        notes: Planned for the post-MVP batch.
+      - id: 3gp
+        label: 3GP
+        kind: video
+        extensions: [".3gp"]
+        mimes: ["video/3gpp"]
+        alpha: false
+        animation: false
+        available: false
+        tool: ffmpeg
+        notes: Planned for the post-MVP batch.
+
+  - id: audio
+    label: Audio
+    default_losslessness: lossy
+    formats:
+      - id: mp3
+        label: MP3
+        kind: audio
+        extensions: [".mp3"]
+        mimes: ["audio/mpeg"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Lossy source. Patent-free since 2017.
+      - id: wav
+        label: WAV
+        kind: audio
+        extensions: [".wav"]
+        mimes: ["audio/wav", "audio/x-wav"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Uncompressed PCM. Mixing float/int and widths changes the byte layout but not the samples.
+      - id: flac
+        label: FLAC
+        kind: audio
+        extensions: [".flac"]
+        mimes: ["audio/flac"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: True lossless compression of PCM input.
+      - id: m4a
+        label: AAC (M4A)
+        kind: audio
+        extensions: [".m4a", ".aac"]
+        mimes: ["audio/mp4", "audio/aac"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Encoded with the native FFmpeg AAC encoder (libfdk_aac is non-free and not shipped).
+      - id: ogg
+        label: OGG (Opus)
+        kind: audio
+        extensions: [".ogg", ".oga"]
+        mimes: ["audio/ogg"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Ogg container. Uses Opus when the local FFmpeg build has no Vorbis encoder; the output is still audio/ogg.
+      - id: opus
+        label: Opus
+        kind: audio
+        extensions: [".opus"]
+        mimes: ["audio/opus"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+        notes: Internally 48 kHz; other sample rates are resampled.
+      - id: aiff
+        label: AIFF
+        kind: audio
+        extensions: [".aiff", ".aif"]
+        mimes: ["audio/aiff", "audio/x-aiff"]
+        alpha: false
+        animation: false
+        tool: ffmpeg
+      - id: wma
+        label: WMA
+        kind: audio
+        extensions: [".wma"]
+        mimes: ["audio/x-ms-wma"]
+        alpha: false
+        animation: false
+        available: false
+        tool: ffmpeg
+        notes: Planned for the post-MVP batch.
+
+# ---------------------------------------------------------------------------
+# Explicit per-pair rules. `*` is a wildcard for one side only.
+# Unlisted pairs fall back to the category's default_losslessness.
+# ---------------------------------------------------------------------------
+rules:
+  image:
+    unsupported:
+      - "*>svg"          # raster -> vector is not a conversion
+    lossless:
+      - "png>webp"       # lossless WebP mode
+      - "gif>webp"       # exact palette/alpha preservation per frame
+      - "bmp>png"
+      - "tiff>png"
+      - "png>bmp"
+    no_additional_loss:
+      - "jpeg>png"
+      - "jpeg>bmp"
+      - "jpeg>tiff"
+      - "webp>png"
+      - "webp>bmp"
+      - "webp>tiff"
+      - "avif>png"
+      - "heic>png"
+      - "gif>png"
+      - "ico>png"
+      - "tiff>bmp"
+    destructive:
+      - "*>gif"          # 256 colours + 1-bit alpha
+      - "*>ico"          # capped at 256 px
+
+  video:
+    stream_copy:
+      - "mp4>mkv"
+      - "mkv>mp4"
+      - "mov>mp4"
+      - "mp4>mov"
+      - "mov>mkv"
+      - "mkv>mov"
+      - "webm>mkv"
+      - "avi>mkv"
+    lossless: []         # FFV1 in MKV is offered via the 'lossless' preset, not per-pair
+    destructive:
+      - "*>gif"          # 256 colours, capped duration and resolution
+    unsupported: []
+
+  audio:
+    lossless:
+      - "wav>flac"
+      - "flac>wav"
+      - "aiff>wav"
+      - "wav>aiff"
+      - "aiff>flac"
+      - "flac>aiff"
+    no_additional_loss:
+      - "mp3>wav"
+      - "mp3>flac"
+      - "mp3>aiff"
+      - "m4a>wav"
+      - "m4a>flac"
+      - "m4a>aiff"
+      - "ogg>wav"
+      - "ogg>flac"
+      - "opus>wav"
+      - "opus>flac"
+    destructive: []
+    unsupported: []
+
+# ---------------------------------------------------------------------------
+# Limits (Phase 1 defaults; revisit after the first load test)
+# ---------------------------------------------------------------------------
+limits:
+  max_upload_bytes:
+    image: 52428800          # 50 MiB
+    audio: 524288000         # 500 MiB
+    video: 2147483648        # 2 GiB
+    document: 104857600      # 100 MiB
+    archive: 524288000       # 500 MiB
+  max_image_pixels: 100000000
+  max_video_duration_seconds: 10800
+  max_document_pages: 500
+  max_archive_entries: 1000
+  max_archive_uncompressed_bytes: 2147483648
+  max_archive_ratio: 100
+  session_quota_bytes: 5368709120
+  session_jobs_per_day: 50
+  uploads_per_hour: 20
+  concurrent_jobs_per_session: 3
+  global_queue_depth: 500
+  output_ttl_seconds: 86400
+  chunk_size_bytes: 8388608
+  download_max_bytes: 2147483648
+  download_max_redirects: 5
+  timeouts_seconds:
+    image: 60
+    audio: 600
+    video: 1800
+    document: 180
+    download: 1200
+
+# ---------------------------------------------------------------------------
+# Feature flags. Off means the UI must not advertise the feature.
+# ---------------------------------------------------------------------------
+features:
+  downloader:
+    enabled: false
+    reason: Deferred to Phase 4. Requires consent, SSRF hardening and adapter isolation.
+    adapters: []
+  documents:
+    enabled: false
+    reason: Deferred. LibreOffice integration is intentionally not in the MVP.
+  archives:
+    enabled: false
+    reason: Deferred to Phase 5.
